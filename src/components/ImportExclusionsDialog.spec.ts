@@ -11,12 +11,13 @@ import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwit
 import ImportExclusionsDialog from './ImportExclusionsDialog.vue'
 import { clickButton, createOcsError, createTestList } from '../test-utils.ts'
 
-const { copyExclusions, importExclusions } = vi.hoisted(() => ({ copyExclusions: vi.fn(), importExclusions: vi.fn() }))
-vi.mock('../api/index.ts', () => ({ copyExclusions, importExclusions }))
+const { copyExclusions, fetchDraws, importExclusions } = vi.hoisted(() => ({ copyExclusions: vi.fn(), fetchDraws: vi.fn(), importExclusions: vi.fn() }))
+vi.mock('../api/index.ts', () => ({ copyExclusions, fetchDraws, importExclusions }))
 
 const list = createTestList()
 const lastYear = createTestList({ id: '11', name: 'Last year & more' })
 const exclusions = [{ giverId: '1', receiverId: '2' }]
+const draw = { id: '20', createdAt: 1_766_000_000, outdated: false, notifications: [] }
 
 /**
  * Mount the dialog for importing into the list
@@ -50,13 +51,14 @@ function getCheckbox(wrapper: VueWrapper, label: string) {
 }
 
 /**
- * Select the list to import from
+ * Select the list to import from and wait until its draws are checked
  *
  * @param wrapper - The dialog
  * @param id - The id of the list
  */
 async function selectSource(wrapper: VueWrapper, id: string) {
 	await getSources(wrapper).find((option) => option.props('value') === id)!.vm.$emit('update:modelValue', id)
+	await flushPromises()
 }
 
 /**
@@ -71,6 +73,7 @@ describe('ImportExclusionsDialog', () => {
 		vi.useFakeTimers()
 		copyExclusions.mockReset()
 		importExclusions.mockReset()
+		fetchDraws.mockReset().mockResolvedValue([draw])
 	})
 
 	afterEach(() => {
@@ -104,9 +107,60 @@ describe('ImportExclusionsDialog', () => {
 		await selectSource(wrapper, lastYear.id)
 		await clickButton('Import')
 
+		expect(fetchDraws).toHaveBeenCalledWith(lastYear.id)
 		expect(importExclusions).toHaveBeenCalledWith(list.id, lastYear.id)
 		expect(copyExclusions).toHaveBeenCalledWith(list.id, lastYear.id)
 		expect(wrapper.emitted('close')).toEqual([[{ list: updated, exclusions }]])
+	})
+
+	it('only copies the excluded partners of a list without draw', async () => {
+		fetchDraws.mockResolvedValue([])
+		copyExclusions.mockResolvedValue(exclusions)
+		const wrapper = await mountDialog()
+
+		await selectSource(wrapper, lastYear.id)
+		const partners = getCheckbox(wrapper, 'Partners of the latest draw')
+		expect(partners.props('disabled')).toBe(true)
+		expect(partners.props('modelValue')).toBe(false)
+		expect(partners.text()).toContain('The partners of the selected list have not been drawn yet.')
+		await clickButton('Import')
+
+		expect(importExclusions).not.toHaveBeenCalled()
+		expect(wrapper.emitted('close')).toEqual([[{ exclusions }]])
+	})
+
+	it('can not import while the draws of the selected list are checked', async () => {
+		fetchDraws.mockReturnValue(new Promise(() => {}))
+		const wrapper = await mountDialog()
+
+		await selectSource(wrapper, lastYear.id)
+
+		expect(getCheckbox(wrapper, 'Partners of the latest draw').props('disabled')).toBe(true)
+		expect(document.querySelector('fieldset[aria-busy="true"]')).not.toBeNull()
+		expect(getImportButton().disabled).toBe(true)
+	})
+
+	it('leaves the check of a list without draw to the server if the draws can not be fetched', async () => {
+		fetchDraws.mockRejectedValue(createOcsError(500))
+		const wrapper = await mountDialog()
+
+		await selectSource(wrapper, lastYear.id)
+
+		expect(getCheckbox(wrapper, 'Partners of the latest draw').props('disabled')).toBe(false)
+		expect(getImportButton().disabled).toBe(false)
+	})
+
+	it('ignores the draws of a list that is no longer selected', async () => {
+		const { promise: lastYearDraws, resolve: resolveLastYear } = Promise.withResolvers<unknown[]>()
+		fetchDraws.mockImplementation((id: string) => id === lastYear.id ? lastYearDraws : Promise.resolve([]))
+		const wrapper = await mountDialog()
+
+		await selectSource(wrapper, lastYear.id)
+		await selectSource(wrapper, list.id)
+		resolveLastYear([draw])
+		await flushPromises()
+
+		expect(getCheckbox(wrapper, 'Partners of the latest draw').props('disabled')).toBe(true)
 	})
 
 	it('only imports the partners', async () => {
@@ -178,7 +232,7 @@ describe('ImportExclusionsDialog', () => {
 
 		await selectSource(wrapper, lastYear.id)
 		await clickButton('Import')
-		expect(document.body.textContent).toContain('Not found')
+		expect(document.body.textContent).toContain('The partners of the latest draw were imported, but the excluded partners could not be copied: Not found')
 		expect(wrapper.emitted('close')).toBeUndefined()
 
 		await clickButton('Cancel')

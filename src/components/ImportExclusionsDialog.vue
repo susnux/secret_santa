@@ -7,11 +7,11 @@
 import type { IExclusion, ISecretSantaList } from '../models/types.ts'
 
 import { t } from '@nextcloud/l10n'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
-import { copyExclusions, importExclusions } from '../api/index.ts'
+import { copyExclusions, fetchDraws, importExclusions } from '../api/index.ts'
 import { getOcsErrorMessage } from '../utils/errors.ts'
 import { PLAIN_TEXT } from '../utils/l10n.ts'
 import logger from '../utils/logger.ts'
@@ -40,6 +40,32 @@ const copyExcluded = ref(true)
 
 /** Copying the exclusions of the list itself changes nothing */
 const canCopy = computed(() => sourceListId.value !== props.list.id)
+
+/** Whether the selected list has a draw, undefined while it is checked */
+const sourceHasDraw = ref<boolean>()
+const checkingDraws = computed(() => sourceListId.value !== undefined && sourceHasDraw.value === undefined)
+let drawCheck = 0
+
+watch(sourceListId, async (listId) => {
+	sourceHasDraw.value = undefined
+	if (listId === undefined) {
+		return
+	}
+	const check = ++drawCheck
+	let hasDraw = true
+	try {
+		hasDraw = (await fetchDraws(listId)).length > 0
+	} catch (e) {
+		// the server refuses importing the partners of a list without draw
+		logger.warn('Could not check the draws of the list', { error: e })
+	}
+	if (check === drawCheck) {
+		sourceHasDraw.value = hasDraw
+	}
+})
+
+const willImportPartners = computed(() => importPartners.value && sourceHasDraw.value === true)
+const willCopy = computed(() => copyExcluded.value && canCopy.value)
 
 /** The lists to import from, the archived lists last */
 const sources = computed(() => [
@@ -75,7 +101,7 @@ const buttons = computed<InstanceType<typeof NcDialog>['buttons']>(() => [
 		type: 'submit',
 		variant: 'primary',
 		label: t('secret_santa', 'Import'),
-		disabled: loading.value || !sourceListId.value || !(importPartners.value || (copyExcluded.value && canCopy.value)),
+		disabled: loading.value || !sourceListId.value || checkingDraws.value || !(willImportPartners.value || willCopy.value),
 		callback: save,
 	},
 ])
@@ -89,16 +115,21 @@ async function save() {
 	}
 	error.value = ''
 	loading.value = true
+	let partnersImported = false
 	try {
-		if (importPartners.value) {
+		if (willImportPartners.value) {
 			saved.value = { ...saved.value, list: await importExclusions(props.list.id, sourceListId.value) }
+			partnersImported = true
 		}
-		if (copyExcluded.value && canCopy.value) {
+		if (willCopy.value) {
 			saved.value = { ...saved.value, exclusions: await copyExclusions(props.list.id, sourceListId.value) }
 		}
 	} catch (e) {
 		logger.error('Failed to import the exclusions', { error: e })
-		error.value = getOcsErrorMessage(e) ?? t('secret_santa', 'Could not import the exclusions.')
+		const message = getOcsErrorMessage(e) ?? t('secret_santa', 'Could not import the exclusions.')
+		error.value = partnersImported
+			? t('secret_santa', 'The partners of the latest draw were imported, but the excluded partners could not be copied: {error}', { error: message }, PLAIN_TEXT)
+			: message
 		return false
 	} finally {
 		loading.value = false
@@ -141,14 +172,22 @@ function onUpdateOpen(open: boolean) {
 				{{ getLabel(source) }}
 			</NcCheckboxRadioSwitch>
 		</fieldset>
-		<fieldset :class="$style.importExclusionsDialog__fieldset">
+		<fieldset :class="$style.importExclusionsDialog__fieldset" :aria-busy="checkingDraws">
 			<legend :class="$style.importExclusionsDialog__legend">
 				{{ t('secret_santa', 'Import:') }}
 			</legend>
-			<NcCheckboxRadioSwitch v-model="importPartners">
+			<NcCheckboxRadioSwitch
+				:modelValue="importPartners && sourceHasDraw !== false"
+				:disabled="checkingDraws || sourceHasDraw === false"
+				@update:modelValue="importPartners = $event">
 				{{ t('secret_santa', 'Partners of the latest draw') }}
 				<template #description>
-					{{ t('secret_santa', 'Nobody draws the partner they drew in the latest draw. These exclusions are not shown, as they would reveal who drew whom.') }}
+					<template v-if="sourceHasDraw === false">
+						{{ t('secret_santa', 'The partners of the selected list have not been drawn yet.') }}
+					</template>
+					<template v-else>
+						{{ t('secret_santa', 'Nobody draws the partner they drew in the latest draw. These exclusions are not shown, as they would reveal who drew whom.') }}
+					</template>
 				</template>
 			</NcCheckboxRadioSwitch>
 			<NcCheckboxRadioSwitch

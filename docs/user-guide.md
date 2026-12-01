@@ -65,7 +65,7 @@ If too many partners are excluded, the app can not draw the partners and asks yo
 Nobody wants to draw the same partner as last year, and couples usually stay the same.
 Click **Import exclusions** below the participants, select a list, e.g. the gift exchange of last year or the current list itself, and what to import:
 
-- **Partners of the latest draw:** nobody draws the partner they drew in the latest draw of that list.
+- **Partners of the latest draw:** nobody draws the partner they drew in the latest draw of that list. This is only possible if that list was drawn.
 - **Excluded partners, e.g. couples:** the exclusions set by hand in that list are added to this list.
 
 Participants are matched by their Nextcloud account or email address, participants who are not on both lists are ignored.

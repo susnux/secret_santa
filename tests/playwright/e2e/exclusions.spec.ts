@@ -75,7 +75,8 @@ test.describe('Exclusions', () => {
 		await secretSantaApp.api('PUT', `lists/${lastYear}/participants/${id('Dave')}/exclusions`, { receiverIds: [id('Alice')] })
 		await secretSantaApp.openList(listId)
 
-		await secretSantaApp.importExclusions('Last year', { partners: false })
+		// last year was not drawn, so only the excluded partners can be imported
+		await secretSantaApp.importExclusions('Last year')
 
 		await expect(secretSantaApp.participant('Alice')).toContainText('Does not draw: Bob')
 		await expect(secretSantaApp.participant('Bob')).toContainText('Does not draw: Alice')
