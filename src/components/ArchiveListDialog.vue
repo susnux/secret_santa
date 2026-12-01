@@ -71,7 +71,7 @@ function onUpdateOpen(open: boolean) {
 	<NcDialog
 		:buttons="buttons"
 		:name="t('secret_santa', 'Archive list')"
-		:message="t('secret_santa', 'Archive the list {name}? Archived lists can not be changed until they are unarchived, but their partners can still be imported as exclusions.', { name: list.name }, PLAIN_TEXT)"
+		:message="t('secret_santa', 'Archive the list {name}? Archived lists can not be changed until they are unarchived, but their partners and excluded partners can still be imported into other lists.', { name: list.name }, PLAIN_TEXT)"
 		@update:open="onUpdateOpen">
 		<NcNoteCard v-if="error" type="error" :text="error" />
 	</NcDialog>

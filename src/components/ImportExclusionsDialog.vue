@@ -107,7 +107,18 @@ const buttons = computed<InstanceType<typeof NcDialog>['buttons']>(() => [
 ])
 
 /**
- * Import the partners and copy the exclusions of the selected list, the dialog stays open on failure
+ * Get the message of a failed import
+ *
+ * @param e - The error of the request
+ */
+function getErrorMessage(e: unknown): string {
+	logger.error('Failed to import the exclusions', { error: e })
+	return getOcsErrorMessage(e) ?? t('secret_santa', 'Could not import the exclusions.')
+}
+
+/**
+ * Import the partners and copy the exclusions of the selected list independently of each other.
+ * The dialog stays open if one of them failed.
  */
 async function save() {
 	if (!sourceListId.value) {
@@ -115,25 +126,36 @@ async function save() {
 	}
 	error.value = ''
 	loading.value = true
-	let partnersImported = false
-	try {
-		if (willImportPartners.value) {
+	let partnersError: string | undefined
+	let copyError: string | undefined
+	if (willImportPartners.value) {
+		try {
 			saved.value = { ...saved.value, list: await importExclusions(props.list.id, sourceListId.value) }
-			partnersImported = true
+		} catch (e) {
+			partnersError = getErrorMessage(e)
 		}
-		if (willCopy.value) {
-			saved.value = { ...saved.value, exclusions: await copyExclusions(props.list.id, sourceListId.value) }
-		}
-	} catch (e) {
-		logger.error('Failed to import the exclusions', { error: e })
-		const message = getOcsErrorMessage(e) ?? t('secret_santa', 'Could not import the exclusions.')
-		error.value = partnersImported
-			? t('secret_santa', 'The partners of the latest draw were imported, but the excluded partners could not be copied: {error}', { error: message }, PLAIN_TEXT)
-			: message
-		return false
-	} finally {
-		loading.value = false
 	}
+	if (willCopy.value) {
+		try {
+			saved.value = { ...saved.value, exclusions: await copyExclusions(props.list.id, sourceListId.value) }
+		} catch (e) {
+			copyError = getErrorMessage(e)
+		}
+	}
+	loading.value = false
+
+	if (partnersError !== undefined && copyError !== undefined) {
+		error.value = partnersError === copyError ? partnersError : `${partnersError} ${copyError}`
+	} else if (partnersError !== undefined) {
+		error.value = willCopy.value
+			? t('secret_santa', 'The excluded partners were copied, but the partners of the latest draw could not be imported: {error}', { error: partnersError }, PLAIN_TEXT)
+			: partnersError
+	} else if (copyError !== undefined) {
+		error.value = willImportPartners.value
+			? t('secret_santa', 'The partners of the latest draw were imported, but the excluded partners could not be copied: {error}', { error: copyError }, PLAIN_TEXT)
+			: copyError
+	}
+	return error.value ? false : undefined
 }
 
 /**

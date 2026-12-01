@@ -217,10 +217,39 @@ describe('ImportExclusionsDialog', () => {
 		const wrapper = await mountDialog()
 
 		await selectSource(wrapper, lastYear.id)
+		await getCheckbox(wrapper, 'Excluded partners').vm.$emit('update:modelValue', false)
 		await clickButton('Import')
 
-		expect(document.body.textContent).toContain('The partners of Last year have not been drawn yet.')
-		expect(copyExclusions).not.toHaveBeenCalled()
+		expect(document.querySelector('.notecard')?.textContent?.trim()).toBe('The partners of Last year have not been drawn yet.')
+		expect(wrapper.emitted('close')).toBeUndefined()
+	})
+
+	it('copies the excluded partners when importing the partners fails', async () => {
+		// the list has no draw, but its draws could not be checked
+		fetchDraws.mockRejectedValue(createOcsError(500))
+		importExclusions.mockRejectedValue(createOcsError(400, 'The partners of Last year have not been drawn yet.'))
+		copyExclusions.mockResolvedValue(exclusions)
+		const wrapper = await mountDialog()
+
+		await selectSource(wrapper, lastYear.id)
+		await clickButton('Import')
+		expect(copyExclusions).toHaveBeenCalledWith(list.id, lastYear.id)
+		expect(document.body.textContent).toContain('The excluded partners were copied, but the partners of the latest draw could not be imported: The partners of Last year have not been drawn yet.')
+		expect(wrapper.emitted('close')).toBeUndefined()
+
+		await clickButton('Cancel')
+		expect(wrapper.emitted('close')).toEqual([[{ exclusions }]])
+	})
+
+	it('shows both errors if importing and copying fail', async () => {
+		importExclusions.mockRejectedValue(createOcsError(400, 'The partners of Last year have not been drawn yet.'))
+		copyExclusions.mockRejectedValue(createOcsError(400, 'The list is archived.'))
+		const wrapper = await mountDialog()
+
+		await selectSource(wrapper, lastYear.id)
+		await clickButton('Import')
+
+		expect(document.querySelector('.notecard')?.textContent?.trim()).toBe('The partners of Last year have not been drawn yet. The list is archived.')
 		expect(wrapper.emitted('close')).toBeUndefined()
 	})
 
