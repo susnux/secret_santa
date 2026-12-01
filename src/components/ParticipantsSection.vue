@@ -186,12 +186,15 @@ async function editExclusions(participant: IParticipant) {
 }
 
 /**
- * Show the dialog to import the partners of a draw as exclusions
+ * Show the dialog to import the partners of a draw and the exclusions of another list
  */
-async function importDraw() {
-	const updated = await spawnDialog(ImportExclusionsDialog, { list: props.list, lists: props.lists })
-	if (updated) {
-		emit('update:list', updated)
+async function importExclusions() {
+	const result = await spawnDialog(ImportExclusionsDialog, { list: props.list, lists: props.lists })
+	if (result?.exclusions) {
+		exclusions.value = result.exclusions
+	}
+	if (result?.list) {
+		emit('update:list', result.list)
 	}
 }
 
@@ -304,7 +307,7 @@ async function remove(participant: IParticipant) {
 				{{ t('secret_santa', 'Remove imported exclusions') }}
 			</NcButton>
 		</NcNoteCard>
-		<NcButton v-if="!readonly" :class="$style.participantsSection__import" @click="importDraw">
+		<NcButton v-if="!readonly" :class="$style.participantsSection__import" @click="importExclusions">
 			<template #icon>
 				<NcIconSvgWrapper :path="mdiHistory" />
 			</template>

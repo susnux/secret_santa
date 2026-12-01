@@ -297,6 +297,73 @@ final class ExclusionServiceTest extends TestCase {
 		$this->assertSame(['dave>alice'], $this->getImported());
 	}
 
+	/**
+	 * Set exclusions by hand in another list
+	 *
+	 * @param array<string, list<string>> $exclusions Name of the giver => names of the receivers
+	 */
+	private function setExclusionsOf(SecretSantaList $list, array $exclusions): void {
+		$participants = [];
+		foreach ($this->participantService->getParticipants($list) as $participant) {
+			$participants[$participant->getDisplayName() ?? ''] = $participant;
+		}
+		foreach ($exclusions as $giver => $receivers) {
+			$receiverIds = array_map(static fn (string $name): string => $participants[$name]->getId(), $receivers);
+			$this->service->setExclusions($list, $participants[$giver], $receiverIds, false);
+		}
+	}
+
+	private function copy(SecretSantaList $source): array {
+		return $this->format($this->service->copyExclusions($this->list, $source));
+	}
+
+	public function testCopyExclusionsOfMatchedParticipants(): void {
+		$lastYear = $this->createLastYear();
+		$this->setExclusionsOf($lastYear, ['alice' => ['bob'], 'bob' => ['alice'], 'carol' => ['erin'], 'erin' => ['dave']]);
+
+		$this->assertSame(['alice>bob', 'bob>alice'], $this->copy($lastYear));
+		$this->assertSame(['alice>bob', 'bob>alice'], $this->format($this->service->getExclusions($this->list)));
+	}
+
+	public function testCopyKeepsTheDirection(): void {
+		$lastYear = $this->createLastYear();
+		$this->setExclusionsOf($lastYear, ['carol' => ['dave']]);
+
+		$this->assertSame(['carol>dave'], $this->copy($lastYear));
+	}
+
+	public function testCopyAddsToTheExistingExclusions(): void {
+		$lastYear = $this->createLastYear();
+		$this->setExclusionsOf($lastYear, ['alice' => ['bob', 'carol']]);
+		$this->set('alice', ['bob', 'dave'], false);
+
+		$this->assertSame(['alice>bob', 'alice>carol', 'alice>dave'], $this->copy($lastYear));
+		$this->assertSame(['alice>bob', 'alice>carol', 'alice>dave'], $this->copy($lastYear), 'Copying again changes nothing');
+	}
+
+	public function testCopyNeverCopiesImportedExclusions(): void {
+		$lastYear = $this->createLastYear();
+		$this->service->importDraw($lastYear, $lastYear);
+
+		$this->assertSame([], $this->copy($lastYear));
+		$this->assertSame([], $this->getImported());
+	}
+
+	public function testCopyLeavesImportedExclusionsAlone(): void {
+		$lastYear = $this->createLastYear();
+		$this->service->importDraw($this->list, $lastYear);
+		$this->setExclusionsOf($lastYear, ['alice' => ['bob']]);
+
+		$this->assertSame(['alice>bob'], $this->copy($lastYear));
+		$this->assertSame(['alice>bob', 'bob>carol', 'dave>alice'], $this->getImported());
+	}
+
+	public function testCopyFromTheListItself(): void {
+		$this->set('alice', ['bob'], true);
+
+		$this->assertSame(['alice>bob', 'bob>alice'], $this->copy($this->list));
+	}
+
 	public function testSerialize(): void {
 		$this->assertSame(
 			['giverId' => '1', 'receiverId' => '2'],

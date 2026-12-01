@@ -191,15 +191,24 @@ export class SecretSantaAppPage {
 	}
 
 	/**
-	 * Import the partners of the latest draw of a list as exclusions
+	 * Import the partners of the latest draw and copy the excluded partners of a list
 	 *
 	 * @param list - The label of the list in the dialog
+	 * @param options - What to import
+	 * @param options.partners - Import the partners of the latest draw
+	 * @param options.excluded - Copy the excluded partners
 	 */
-	async importExclusions(list: string): Promise<void> {
+	async importExclusions(list: string, { partners = true, excluded = true } = {}): Promise<void> {
 		await this.section('Participants').getByRole('button', { name: 'Import exclusions' }).click()
-		await this.dialog('Import exclusions').getByRole('radio', { name: list, exact: true }).check({ force: true })
-		await this.dialog('Import exclusions').getByRole('button', { name: 'Import' }).click()
-		await this.dialog('Import exclusions').waitFor({ state: 'hidden' })
+		const dialog = this.dialog('Import exclusions')
+		await dialog.getByRole('radio', { name: list, exact: true }).check({ force: true })
+		await dialog.getByRole('checkbox', { name: 'Partners of the latest draw' }).setChecked(partners, { force: true })
+		const excludedCheckbox = dialog.getByRole('checkbox', { name: 'Excluded partners' })
+		if (await excludedCheckbox.isEnabled()) {
+			await excludedCheckbox.setChecked(excluded, { force: true })
+		}
+		await dialog.getByRole('button', { name: 'Import' }).click()
+		await dialog.waitFor({ state: 'hidden' })
 	}
 
 	/**

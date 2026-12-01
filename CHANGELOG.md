@@ -8,6 +8,9 @@
 All notable changes to this project are documented in this file.
 
 ## Unreleased
+### Added
+- "Import exclusions" can also copy the excluded partners (e.g. couples) set by hand in another list. Participants are matched by their account or email address, and the copied exclusions can be changed afterwards.
+
 ### Fixed
 - The Nextcloud log contained the name and email address of the partner of a participant when their email could not be sent, as the stack trace logged the arguments of the functions. The partners, drawn and imported, are now hidden from stack traces.
 

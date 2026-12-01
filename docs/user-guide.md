@@ -60,16 +60,21 @@ The list of participants shows the exclusions as "Does not draw: …".
 Every exclusion makes the draw harder.
 If too many partners are excluded, the app can not draw the partners and asks you to remove exclusions or add participants.
 
-### Avoid the partners of last year
+### Import exclusions from last year
 
-Nobody wants to draw the same partner as last year.
-Click **Import exclusions** below the participants and select a list, e.g. the gift exchange of last year or the current list itself.
-Nobody then draws the partner they drew in the latest draw of that list.
+Nobody wants to draw the same partner as last year, and couples usually stay the same.
+Click **Import exclusions** below the participants, select a list, e.g. the gift exchange of last year or the current list itself, and what to import:
+
+- **Partners of the latest draw:** nobody draws the partner they drew in the latest draw of that list.
+- **Excluded partners, e.g. couples:** the exclusions set by hand in that list are added to this list.
+
 Participants are matched by their Nextcloud account or email address, participants who are not on both lists are ignored.
+Import again after adding participants.
 
-The imported exclusions are not shown, as they would reveal who drew whom.
-The list only notes that exclusions were imported.
-Import again after adding participants, and click **Remove imported exclusions** to remove them all.
+The imported partners of the draw are not shown, as they would reveal who drew whom.
+The list only notes that exclusions were imported, click **Remove imported exclusions** to remove them all.
+The copied excluded partners are shown like the ones you set yourself and can be changed afterwards.
+Everyone who can open this list sees them, even if they can not open the list they were copied from.
 
 ## Write the email
 
@@ -146,7 +151,7 @@ The emails are then sent with the name of the new owner, unless the list has its
 After the gift exchange, archive the list to hide it from the navigation:
 open the menu of the list in the navigation and click **Archive**.
 
-Archived lists can not be changed, but their partners can still be [imported as exclusions](#avoid-the-partners-of-last-year) into other lists.
+Archived lists can not be changed, but their partners and exclusions can still be [imported](#import-exclusions-from-last-year) into other lists.
 Click **Archived lists** in the navigation to see them, and **Unarchive** to change a list again.
 
 ## Delete a list

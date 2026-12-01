@@ -3,17 +3,20 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import type { VueWrapper } from '@vue/test-utils'
+
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import ImportExclusionsDialog from './ImportExclusionsDialog.vue'
 import { clickButton, createOcsError, createTestList } from '../test-utils.ts'
 
-const { importExclusions } = vi.hoisted(() => ({ importExclusions: vi.fn() }))
-vi.mock('../api/index.ts', () => ({ importExclusions }))
+const { copyExclusions, importExclusions } = vi.hoisted(() => ({ copyExclusions: vi.fn(), importExclusions: vi.fn() }))
+vi.mock('../api/index.ts', () => ({ copyExclusions, importExclusions }))
 
 const list = createTestList()
 const lastYear = createTestList({ id: '11', name: 'Last year & more' })
+const exclusions = [{ giverId: '1', receiverId: '2' }]
 
 /**
  * Mount the dialog for importing into the list
@@ -28,6 +31,35 @@ async function mountDialog() {
 }
 
 /**
+ * Get the radio buttons of the lists to import from
+ *
+ * @param wrapper - The dialog
+ */
+function getSources(wrapper: VueWrapper) {
+	return wrapper.findAllComponents(NcCheckboxRadioSwitch).filter((option) => option.props('type') === 'radio')
+}
+
+/**
+ * Get a checkbox of what to import by its label
+ *
+ * @param wrapper - The dialog
+ * @param label - The start of the label
+ */
+function getCheckbox(wrapper: VueWrapper, label: string) {
+	return wrapper.findAllComponents(NcCheckboxRadioSwitch).find((option) => option.props('type') !== 'radio' && option.text().startsWith(label))!
+}
+
+/**
+ * Select the list to import from
+ *
+ * @param wrapper - The dialog
+ * @param id - The id of the list
+ */
+async function selectSource(wrapper: VueWrapper, id: string) {
+	await getSources(wrapper).find((option) => option.props('value') === id)!.vm.$emit('update:modelValue', id)
+}
+
+/**
  * Get the import button of the dialog
  */
 function getImportButton() {
@@ -37,6 +69,7 @@ function getImportButton() {
 describe('ImportExclusionsDialog', () => {
 	beforeEach(() => {
 		vi.useFakeTimers()
+		copyExclusions.mockReset()
 		importExclusions.mockReset()
 	})
 
@@ -48,8 +81,7 @@ describe('ImportExclusionsDialog', () => {
 	it('shows the lists of the user including the list itself', async () => {
 		const wrapper = await mountDialog()
 
-		const options = wrapper.findAllComponents(NcCheckboxRadioSwitch)
-		expect(options.map((option) => option.text())).toEqual(['Christmas (this list)', 'Last year & more'])
+		expect(getSources(wrapper).map((option) => option.text())).toEqual(['Christmas (this list)', 'Last year & more'])
 		expect(getImportButton().disabled).toBe(true)
 	})
 
@@ -60,30 +92,96 @@ describe('ImportExclusionsDialog', () => {
 		})
 		await flushPromises()
 
-		const options = wrapper.findAllComponents(NcCheckboxRadioSwitch)
-		expect(options.map((option) => option.text())).toEqual(['Christmas (this list)', 'Last year & more', 'Archived (archived)'])
+		expect(getSources(wrapper).map((option) => option.text())).toEqual(['Christmas (this list)', 'Last year & more', 'Archived (archived)'])
 	})
 
-	it('imports the partners of the selected list', async () => {
+	it('imports the partners and copies the excluded partners of the selected list', async () => {
+		const updated = createTestList({ exclusionsImported: true })
+		importExclusions.mockResolvedValue(updated)
+		copyExclusions.mockResolvedValue(exclusions)
+		const wrapper = await mountDialog()
+
+		await selectSource(wrapper, lastYear.id)
+		await clickButton('Import')
+
+		expect(importExclusions).toHaveBeenCalledWith(list.id, lastYear.id)
+		expect(copyExclusions).toHaveBeenCalledWith(list.id, lastYear.id)
+		expect(wrapper.emitted('close')).toEqual([[{ list: updated, exclusions }]])
+	})
+
+	it('only imports the partners', async () => {
 		const updated = createTestList({ exclusionsImported: true })
 		importExclusions.mockResolvedValue(updated)
 		const wrapper = await mountDialog()
 
-		await wrapper.findAllComponents(NcCheckboxRadioSwitch)[1]!.vm.$emit('update:modelValue', lastYear.id)
+		await selectSource(wrapper, lastYear.id)
+		await getCheckbox(wrapper, 'Excluded partners').vm.$emit('update:modelValue', false)
 		await clickButton('Import')
 
-		expect(importExclusions).toHaveBeenCalledWith(list.id, lastYear.id)
-		expect(wrapper.emitted('close')).toEqual([[updated]])
+		expect(copyExclusions).not.toHaveBeenCalled()
+		expect(wrapper.emitted('close')).toEqual([[{ list: updated }]])
+	})
+
+	it('only copies the excluded partners', async () => {
+		copyExclusions.mockResolvedValue(exclusions)
+		const wrapper = await mountDialog()
+
+		await selectSource(wrapper, lastYear.id)
+		await getCheckbox(wrapper, 'Partners of the latest draw').vm.$emit('update:modelValue', false)
+		await clickButton('Import')
+
+		expect(importExclusions).not.toHaveBeenCalled()
+		expect(wrapper.emitted('close')).toEqual([[{ exclusions }]])
+	})
+
+	it('does not copy the excluded partners of the list itself', async () => {
+		const updated = createTestList({ exclusionsImported: true })
+		importExclusions.mockResolvedValue(updated)
+		const wrapper = await mountDialog()
+
+		await selectSource(wrapper, list.id)
+		expect(getCheckbox(wrapper, 'Excluded partners').props('disabled')).toBe(true)
+		expect(getCheckbox(wrapper, 'Excluded partners').props('modelValue')).toBe(false)
+		await clickButton('Import')
+
+		expect(importExclusions).toHaveBeenCalledWith(list.id, list.id)
+		expect(copyExclusions).not.toHaveBeenCalled()
+		expect(wrapper.emitted('close')).toEqual([[{ list: updated }]])
+	})
+
+	it('can not import nothing', async () => {
+		const wrapper = await mountDialog()
+
+		await selectSource(wrapper, list.id)
+		await getCheckbox(wrapper, 'Partners of the latest draw').vm.$emit('update:modelValue', false)
+
+		expect(getImportButton().disabled).toBe(true)
 	})
 
 	it('shows the error of the server and stays open', async () => {
 		importExclusions.mockRejectedValue(createOcsError(400, 'The partners of Last year have not been drawn yet.'))
 		const wrapper = await mountDialog()
 
-		await wrapper.findAllComponents(NcCheckboxRadioSwitch)[1]!.vm.$emit('update:modelValue', lastYear.id)
+		await selectSource(wrapper, lastYear.id)
 		await clickButton('Import')
 
 		expect(document.body.textContent).toContain('The partners of Last year have not been drawn yet.')
+		expect(copyExclusions).not.toHaveBeenCalled()
 		expect(wrapper.emitted('close')).toBeUndefined()
+	})
+
+	it('returns the imported partners when copying fails', async () => {
+		const updated = createTestList({ exclusionsImported: true })
+		importExclusions.mockResolvedValue(updated)
+		copyExclusions.mockRejectedValue(createOcsError(404, 'Not found'))
+		const wrapper = await mountDialog()
+
+		await selectSource(wrapper, lastYear.id)
+		await clickButton('Import')
+		expect(document.body.textContent).toContain('Not found')
+		expect(wrapper.emitted('close')).toBeUndefined()
+
+		await clickButton('Cancel')
+		expect(wrapper.emitted('close')).toEqual([[{ list: updated }]])
 	})
 })

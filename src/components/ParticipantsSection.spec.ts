@@ -251,7 +251,8 @@ describe('ParticipantsSection', () => {
 
 	it('imports exclusions', async () => {
 		const updated = createTestList({ exclusionsImported: true })
-		spawnDialog.mockResolvedValue(updated)
+		const exclusions = [{ giverId: '2', receiverId: '3' }]
+		spawnDialog.mockResolvedValue({ list: updated, exclusions })
 		const wrapper = mountSection()
 		expect(wrapper.text()).not.toContain('Exclusions were imported')
 
@@ -259,6 +260,17 @@ describe('ParticipantsSection', () => {
 
 		expect(spawnDialog).toHaveBeenCalledWith(ImportExclusionsDialog, { list, lists: [list, lastYear] })
 		expect(wrapper.emitted('update:list')).toEqual([[updated]])
+		expect(wrapper.emitted('update:exclusions')).toEqual([[exclusions]])
+	})
+
+	it('changes nothing when importing is cancelled', async () => {
+		spawnDialog.mockResolvedValue(undefined)
+		const wrapper = mountSection()
+
+		await clickButton('Import exclusions')
+
+		expect(wrapper.emitted('update:list')).toBeUndefined()
+		expect(wrapper.emitted('update:exclusions')).toBeUndefined()
 	})
 
 	it('removes the imported exclusions', async () => {
