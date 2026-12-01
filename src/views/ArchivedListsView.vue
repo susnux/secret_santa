@@ -77,7 +77,7 @@ async function remove(list: ISecretSantaList) {
 			{{ t('secret_santa', 'Archived lists') }}
 		</h2>
 		<p :class="$style.archivedListsView__description">
-			{{ t('secret_santa', 'Archived lists can not be changed until they are unarchived. Their partners can still be imported as exclusions into other lists.') }}
+			{{ t('secret_santa', 'Archived lists can not be changed until they are unarchived. Their partners and excluded partners can still be imported into other lists.') }}
 		</p>
 		<NcNoteCard v-if="error" type="error" :text="error" />
 		<ul :aria-label="t('secret_santa', 'Archived lists')">

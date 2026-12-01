@@ -31,6 +31,9 @@ async function start() {
 
 	// createRandomUser() generates passwords that the password policy rejects
 	await runOcc(['app:disable', 'password_policy'])
+	// all tests log in from the same address, which the server throttles like an attack
+	await runOcc(['config:system:set', 'auth.bruteforce.protection.enabled', '--value=false', '--type=boolean'])
+	await runOcc(['config:system:set', 'ratelimit.protection.enabled', '--value=false', '--type=boolean'])
 	// otherwise app config changes made with occ only reach the web server after the cache TTL
 	await runOcc(['config:system:set', 'cache_app_config', '--value=false', '--type=boolean'])
 	await runExec(['php', '-r', '$db = new SQLite3("data/owncloud.db");$db->busyTimeout(5000);$db->exec("PRAGMA journal_mode = wal;");'])

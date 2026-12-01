@@ -169,6 +169,17 @@ export function importExclusions(listId: string, sourceListId: string): Promise<
 }
 
 /**
+ * Copy the exclusions set by hand in another list, e.g. couples who must not draw each other
+ *
+ * @param listId - The id of the list
+ * @param sourceListId - The id of the list whose exclusions are copied
+ * @return All exclusions of the list
+ */
+export function copyExclusions(listId: string, sourceListId: string): Promise<IExclusion[]> {
+	return ocsData(axios.post(apiUrl('lists/{listId}/exclusions/copy', { listId }), { sourceListId }))
+}
+
+/**
  * Remove the exclusions imported from draws
  *
  * @param listId - The id of the list

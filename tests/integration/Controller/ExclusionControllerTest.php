@@ -243,4 +243,73 @@ final class ExclusionControllerTest extends IntegrationTestCase {
 		$this->assertOcsResponse(404, $this->ocsRequest($bob, 'DELETE', 'api/v1/lists/' . $this->listId . '/exclusions/imported'));
 		$this->assertOcsResponse(404, $this->importExclusions($this->alice, $this->listId, 'invalid'));
 	}
+
+	private function copyExclusions(string $userId, string $listId, string $sourceListId): mixed {
+		return $this->ocsRequest($userId, 'POST', 'api/v1/lists/' . $listId . '/exclusions/copy', [
+			RequestOptions::JSON => ['sourceListId' => $sourceListId],
+		]);
+	}
+
+	/**
+	 * Create a list with the participants of the list of the test and frank, where carol and dave as well as erin and frank must not draw each other
+	 *
+	 * @return string The id of the list
+	 */
+	private function createListWithExclusions(): string {
+		$lastYear = $this->createList($this->alice, 'Last year');
+		$ids = [];
+		foreach (['carol', 'dave', 'erin', 'frank'] as $name) {
+			$participant = $this->assertOcsResponse(201, $this->ocsRequest($this->alice, 'POST', 'api/v1/lists/' . $lastYear . '/participants', [
+				RequestOptions::JSON => ['displayName' => ucfirst($name), 'email' => strtoupper($name) . '@example.com'],
+			]));
+			$this->assertIsArray($participant);
+			$ids[$name] = $participant['id'];
+		}
+		foreach (['carol' => 'dave', 'erin' => 'frank'] as $giver => $receiver) {
+			$this->assertOcsResponse(200, $this->ocsRequest($this->alice, 'PUT', 'api/v1/lists/' . $lastYear . '/participants/' . $ids[$giver] . '/exclusions', [
+				RequestOptions::JSON => ['receiverIds' => [$ids[$receiver]]],
+			]));
+		}
+		return $lastYear;
+	}
+
+	public function testCopyExclusions(): void {
+		$lastYear = $this->createListWithExclusions();
+		$this->setExclusions('erin', ['carol'], ['mutual' => false]);
+
+		$exclusions = $this->assertOcsResponse(200, $this->copyExclusions($this->alice, $this->listId, $lastYear));
+
+		$this->assertIsArray($exclusions);
+		$expected = $this->sorted([$this->exclusion('carol', 'dave'), $this->exclusion('dave', 'carol'), $this->exclusion('erin', 'carol')]);
+		$this->assertSame($expected, $this->sorted($exclusions));
+		$this->assertSame($expected, $this->getExclusions());
+	}
+
+	public function testCopyFromArchivedList(): void {
+		$lastYear = $this->createListWithExclusions();
+		$this->assertOcsResponse(200, $this->ocsRequest($this->alice, 'POST', 'api/v1/lists/' . $lastYear . '/archive'));
+
+		$this->assertOcsResponse(200, $this->copyExclusions($this->alice, $this->listId, $lastYear));
+
+		$this->assertSame($this->sorted([$this->exclusion('carol', 'dave'), $this->exclusion('dave', 'carol')]), $this->getExclusions());
+	}
+
+	public function testCopyIntoArchivedListIsRefused(): void {
+		$lastYear = $this->createListWithExclusions();
+		$this->assertOcsResponse(200, $this->ocsRequest($this->alice, 'POST', 'api/v1/lists/' . $this->listId . '/archive'));
+
+		$this->assertOcsResponse(400, $this->copyExclusions($this->alice, $this->listId, $lastYear));
+
+		$this->assertSame([], $this->getExclusions());
+	}
+
+	public function testCopyOfOtherUsersIsNotFound(): void {
+		$bob = $this->createUser();
+		$bobsList = $this->createList($bob, 'Bob');
+
+		$this->assertOcsResponse(404, $this->copyExclusions($this->alice, $this->listId, $bobsList));
+		$this->assertOcsResponse(404, $this->copyExclusions($bob, $bobsList, $this->listId));
+		$this->assertOcsResponse(404, $this->copyExclusions($bob, $this->listId, $this->listId));
+		$this->assertOcsResponse(404, $this->copyExclusions($this->alice, $this->listId, 'invalid'));
+	}
 }

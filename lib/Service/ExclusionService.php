@@ -25,7 +25,7 @@ use OCP\IDBConnection;
 use OCP\IL10N;
 
 /**
- * Exclusions are set by hand or imported from a draw.
+ * Exclusions are set by hand, copied from another list or imported from a draw.
  * Imported exclusions are only used for drawing, as they reveal the partners of that draw.
  *
  * @psalm-import-type SecretSantaExclusion from ResponseDefinitions
@@ -146,6 +146,41 @@ final class ExclusionService {
 			$list->setExclusionsImported(true);
 			return $this->listMapper->update($list);
 		}, $this->db);
+	}
+
+	/**
+	 * Copy the exclusions set by hand in another list, e.g. couples who must not draw each other.
+	 *
+	 * Participants of both lists are matched by `ParticipantService::matchParticipants()`,
+	 * exclusions of participants without a match and exclusions the list already has are skipped.
+	 * The copied exclusions are set by hand, their direction is kept.
+	 * Exclusions imported from draws are never copied, as they would reveal the partners.
+	 * The caller must check that the current user can access both lists.
+	 *
+	 * @return list<Exclusion> All exclusions of the list set by hand
+	 */
+	public function copyExclusions(SecretSantaList $list, SecretSantaList $source): array {
+		$matches = $this->participantService->matchParticipants(
+			$this->participantMapper->getParticipants($source),
+			$this->participantMapper->getParticipants($list),
+		);
+		$this->atomic(function () use ($list, $source, $matches): void {
+			$existing = [];
+			foreach ($this->getExclusions($list) as $exclusion) {
+				$existing[$exclusion->giverId . '>' . $exclusion->receiverId] = true;
+			}
+			foreach ($this->getExclusions($source) as $exclusion) {
+				$giverId = $matches[$exclusion->giverId] ?? null;
+				$receiverId = $matches[$exclusion->receiverId] ?? null;
+				if ($giverId === null || $receiverId === null || isset($existing[$giverId . '>' . $receiverId])) {
+					continue;
+				}
+				$this->exclusionMapper->insert($list, $giverId, $receiverId, false);
+				$existing[$giverId . '>' . $receiverId] = true;
+			}
+		}, $this->db);
+
+		return $this->getExclusions($list);
 	}
 
 	/**

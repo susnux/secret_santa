@@ -120,6 +120,29 @@ final class ExclusionController extends BaseOCSController {
 	}
 
 	/**
+	 * Copy the exclusions set by hand in another list
+	 *
+	 * Participants of both lists are matched by their Nextcloud account or their email address.
+	 * Exclusions of participants without a match and exclusions the list already has are skipped.
+	 * The copied exclusions are ordinary exclusions of the list, exclusions imported from draws are never copied.
+	 *
+	 * @param string $listId The id of the list
+	 * @param string $sourceListId The id of the list whose exclusions are copied
+	 * @return DataResponse<Http::STATUS_OK, list<SecretSantaExclusion>, array{}>
+	 * @throws OCSBadRequestException The list is archived
+	 * @throws OCSNotFoundException List or source list not found or not accessible by the current user
+	 *
+	 * 200: Exclusions copied, all exclusions of the list are returned
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/lists/{listId}/exclusions/copy', requirements: ['listId' => '\d+'])]
+	public function copyExclusions(string $listId, string $sourceListId): DataResponse {
+		$list = $this->findEditableList($listId);
+		$exclusions = $this->exclusionService->copyExclusions($list, $this->findList($sourceListId));
+		return new DataResponse(array_map($this->exclusionService->serialize(...), $exclusions));
+	}
+
+	/**
 	 * Remove the exclusions imported from draws
 	 *
 	 * @param string $listId The id of the list
