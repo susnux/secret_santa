@@ -37,13 +37,8 @@ final class ListController extends BaseOCSController {
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/lists')]
 	public function getLists(): DataResponse {
-		if ($this->userId === null) {
-			return new DataResponse([]);
-		}
-		return new DataResponse(array_map(
-			$this->listService->serialize(...),
-			$this->listService->getAccessible($this->userId),
-		));
+		$lists = $this->userId === null ? [] : $this->listService->getAccessible($this->userId);
+		return new DataResponse(array_map($this->listService->serialize(...), $lists));
 	}
 
 	/**
